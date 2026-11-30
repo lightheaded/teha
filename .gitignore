@@ -52,4 +52,5 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 
 # Agent worktrees and session state.
-.claude/
+.claude/worktrees/
+.claude/settings.local.json

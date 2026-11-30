@@ -1,0 +1,64 @@
+schema: spec-driven
+
+context: |
+  teha is a self-hosted task manager for a household of two people and one AI
+  agent. One Go binary holds the API, the sync engine, the web app and an MCP
+  server, over one SQLite file. The clients are the web app, the Android app,
+  the macOS shell, the command line client and the MCP server.
+
+  The goal is a complete task manager for what the household uses, and nothing
+  that it does not use. The real use is two shared lists (shopping and home), chores,
+  sub-tasks, comments with images, and an agent that drives the account.
+
+  This repository is public. No artifact holds a real task, a real list
+  content, a person's name, a hostname or a detail of a deployment. Write "the
+  owner" and "the partner". A deployment is "managed outside this repository".
+
+  Write every artifact in ASD-STE100 Simplified Technical English: simple
+  tenses, active voice, no "should", "may" or "might". Use MUST in a
+  requirement, never SHALL.
+
+  The specs describe what teha does now. docs/PLAN.md, docs/POC.md,
+  docs/DECISIONS.md and docs/research/ are the history from before the specs,
+  and are frozen. docs/BACKLOG.md only loses lines: a change removes the line
+  that it closes. docs/USAGE.md, docs/DEPLOY.md, docs/CLIENTS.md and
+  docs/DEV-SECRETS.md are guides, and a change keeps them true. When a spec
+  and a document in docs/ disagree, the spec wins.
+
+  The screens follow the conventions in the specs app-frame, task-row,
+  quick-add, task-detail, gestures, keyboard and vocabulary. A new screen
+  obeys them, or changes them in its own delta.
+
+  One grammar means one thing in every client. A change to the quick add
+  parser, the filter language, the recurrence rules or the Markdown renderer
+  starts with a case in parser-fixtures/.
+
+rules:
+  proposal:
+    - Say what the person sees before the change and after it.
+    - Say which clients the change reaches (web, Android, macOS shell, command line, MCP) and why a client is left out.
+    - Say what is out of scope.
+    - Say which screen conventions the change follows, and which it changes and why.
+    - A change that touches a feature with no spec writes the spec of that feature first, as it works today, in the same change. This is how the specs grow to cover everything.
+  specs:
+    - Write each scenario from what the person, the agent or the file sees, not from the code.
+    - Name screens, keys, commands and tool names exactly as teha shows them.
+    - One capability is one folder. Name it for the thing the person knows, for example shopping-mode, not for a package.
+  design:
+    - Name what is measured and what is a guess.
+    - Say what an offline client does, and what a second client sees when the first one writes.
+    - Say what the change costs an agent in tokens when it adds or changes an MCP tool.
+  tasks:
+    - One task is one commit that a person can name in one sentence.
+    - A task that changes a grammar starts with the fixture.
+    - A change that alters a screen has a task that checks it against the screen conventions, on the web and on Android, before the last task.
+    - The last task runs the full test suite and the screenshot check.
+
+operations:
+  apply:
+    guidance:
+      - Work on a branch named for the change. Sign every commit.
+      - Write each commit subject as a release note, as the history of this repository does.
+  archive:
+    guidance:
+      - Archive the change in the same branch, before the merge into main.
