@@ -11,7 +11,7 @@ present tool, and from nothing else.
 
 | Use | What teha has today | Change |
 |---|---|---|
-| Two shared lists, added to and ticked by both people, also in the same shop | Sharing, shopping mode, Android and web | The move |
+| Two shared lists, added to and ticked by both people, also in the same shop | Sharing, shopping mode, Android and web | `import-scope`, then the move |
 | Chores that repeat, and that people postpone more often than they do them | Recurring due dates | `chore-rounds` |
 | Sub-tasks, mostly as check lists under one home task | The schema, and part of the clients | `subtask-parity` |
 | Comments with images | Comments, with no file | `comment-images` |
@@ -26,8 +26,9 @@ stays as it is.
 
 ## Order
 
-1. **The data comes over.** Not a change here, and not in this repository.
-   The lists of the household arrive through the existing importer.
+1. **`import-scope`**. The importer takes the named lists only, and sends
+   them to the server that runs. The household data itself never enters this
+   repository.
 2. **A trial import.** Not a change: a copy of the household data goes into a
    scratch database, outside this repository. Each gap it finds becomes a task
    of a change here.
