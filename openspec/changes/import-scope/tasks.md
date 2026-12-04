@@ -2,7 +2,7 @@
 
 ## 1. Spec of today
 
-- [ ] 1.1 Tests hold each requirement of `todoist-import` that the importer meets today, before any change
+- [x] 1.1 Tests hold each requirement of `todoist-import` that the importer meets today, before any change
 
 ## 2. Scope
 
