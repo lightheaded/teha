@@ -9,16 +9,20 @@ interface:
 
 ```go
 type Target interface {
-    Existing() (*Existing, error)   // a pull of the account
-    Apply([]store.Command) (version int64, failed []string, err error)
+    Existing() (*Existing, error)   // the rows of the account
+    Apply([]store.Command) (version int64, results []store.Result, err error)
+    Version() (int64, error)
 }
 ```
 
-- `dbTarget` wraps `*store.Store`, as the code does today.
-- `serverTarget` wraps the command line client. `Existing` runs one full
-  pull (`GET /v1/sync?since=0`) and builds the same maps. `Apply` sends
-  batches of at most 200 commands, the limit of the sync endpoint, and reads
-  the result of each command.
+- `todoist.DB` wraps `*store.Store`, as the code did before.
+- `serverTarget` in `cmd/teha` wraps the command line client. `Existing`
+  runs one full pull (`POST /v1/sync` with `since` 0) and builds the same
+  maps. `Apply` sends batches of at most 200 commands, the limit of the sync
+  endpoint, and reads the result of each command.
+- `Existing` carries the inbox of the account. A server gives each account
+  its own inbox, so a Todoist inbox maps onto the inbox of the token, not
+  onto the fixed id of a file.
 
 The idempotence key of each command stays the Todoist id, so a second run
 against either target writes nothing, and a run with one more `--project`
