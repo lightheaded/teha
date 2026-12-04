@@ -12,7 +12,7 @@
 
 ## 3. Server target
 
-- [ ] 3.1 The mapper reads and writes through a target, and the database target keeps every test green
+- [x] 3.1 The mapper reads and writes through a target, and the database target keeps every test green
 - [ ] 3.2 `--server` reads the account with a pull and sends batches of 200 commands
 - [ ] 3.3 A second run against a server writes nothing, in a test with a real server on a test port
 - [ ] 3.4 `--server` and `--db` together stop the command before a write

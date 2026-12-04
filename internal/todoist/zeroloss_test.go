@@ -478,7 +478,7 @@ func TestZeroLossResumesAfterAnInterruption(t *testing.T) {
 	var count int
 	{
 		st := openZeroLossStore(t)
-		known, err := readExisting(st)
+		known, err := DB{Store: st}.Existing()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -495,7 +495,7 @@ func TestZeroLossResumesAfterAnInterruption(t *testing.T) {
 
 	for cut := 0; cut <= count; cut++ {
 		st := openZeroLossStore(t)
-		known, err := readExisting(st)
+		known, err := DB{Store: st}.Existing()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -566,7 +566,7 @@ func TestZeroLossStaysInsideTheDocumentedLimits(t *testing.T) {
 
 	// The write. Every batch holds at most 100 commands and fits in 1 MiB.
 	st := openZeroLossStore(t)
-	known, err := readExisting(st)
+	known, err := DB{Store: st}.Existing()
 	if err != nil {
 		t.Fatal(err)
 	}
