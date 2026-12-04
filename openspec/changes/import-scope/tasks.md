@@ -19,5 +19,5 @@
 
 ## 4. Close
 
-- [ ] 4.1 `docs/USAGE.md` describes the two flags
-- [ ] 4.2 Run `go test ./...`
+- [x] 4.1 `docs/USAGE.md` describes the two flags
+- [x] 4.2 Run `go test ./...`

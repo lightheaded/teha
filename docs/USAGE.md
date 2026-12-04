@@ -1289,19 +1289,45 @@ export TODOIST_TOKEN=<your Todoist API token>
 ./teha import --db teha.db               # the real import
 ```
 
+To bring over only some lists, name them. To write into a server that runs,
+give its address instead of a file:
+
+```sh
+./teha import --project Groceries --project Garden --server https://teha.example
+```
+
 | Flag | Environment | Default | Function |
 |---|---|---|---|
 | `--token` | `TODOIST_TOKEN` | none | The Todoist API token. It is necessary. |
+| `--project` | — | every project | Import only the project with this name and its child projects. The name matches with no regard to case. Give the flag once for each project. |
 | `--db` | `TEHA_DB` | `teha.db` | The SQLite file to write. |
+| `--server` | — | none | Send the rows to this server as the account of the teha token, and open no file. The token comes from `TEHA_TOKEN` or from the token file of the command line client. |
 | `--dry-run` | — | off | Read Todoist, print the summary, write nothing. |
 | `--timeout` | — | 15m | The limit for the whole read. |
 
-Stop the server before the import, or restart it after. The importer writes
-straight to the file. `/v1/events` sends no notice, so an open browser keeps
-the old rows until you reload it.
+Give `--db` or `--server`, not both. The command stops before a write when it
+gets both.
+
+**With `--db`**, stop the server before the import, or restart it after. The
+importer writes straight to the file. `/v1/events` sends no notice, so an open
+browser keeps the old rows until you reload it. The importer writes in batches
+of 100 commands.
+
+**With `--server`**, the server keeps running. The rows arrive as the commands
+of any client, in batches of 200, and each device of the account pulls them at
+its next sync. The rows belong to the account of the token, and a Todoist inbox
+maps onto the inbox of that account.
+
+**With `--project`**, a section, task, label or comment of a project outside
+the scope is not written. A saved filter is not written either. A name that
+matches no project stops the command before a write, and the message lists the
+names of the projects. The summary names the projects in scope, the child
+projects that came with them, and the number of projects left out. Run the
+import again with one more `--project` later, and only the rows of the new
+project are written.
 
 The importer reads the account with one full sync. It stays inside the
-documented Todoist limits, and it writes in batches of 100 commands.
+documented Todoist limits.
 
 ### What the importer maps
 
