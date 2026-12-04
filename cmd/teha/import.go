@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,7 +24,7 @@ import (
 func runImport(args []string) int {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprint(os.Stderr, "usage: teha import --token <todoist token> [--db teha.db] [--dry-run]\n\n")
+		fmt.Fprint(os.Stderr, "usage: teha import --token <todoist token> [--project <name>]... [--db teha.db] [--dry-run]\n\n")
 		fs.PrintDefaults()
 	}
 	var (
@@ -33,7 +34,9 @@ func runImport(args []string) int {
 		dbPath  = fs.String("db", envOr("TEHA_DB", "teha.db"), "path to the SQLite file")
 		dryRun  = fs.Bool("dry-run", false, "read Todoist, print the summary, and write nothing")
 		timeout = fs.Duration("timeout", 15*time.Minute, "limit for the whole read")
+		scope   names
 	)
+	fs.Var(&scope, "project", "import only this project and its child projects. Give it again for more")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -63,6 +66,18 @@ func runImport(args []string) int {
 	fmt.Printf("Todoist sent: projects %d, tasks %d, labels %d, sections %d, comments %d.\n",
 		len(data.Projects), len(data.Items), len(data.Labels), len(data.Sections), len(data.Notes))
 
+	// The scope applies before the database opens, so a wrong name writes
+	// nothing.
+	var report *todoist.ScopeReport
+	if len(scope) > 0 {
+		scoped, rep, err := todoist.Scope(data, scope)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "The import stopped before a write:", err)
+			return 2
+		}
+		data, report = scoped, &rep
+	}
+
 	st, err := openForImport(*dbPath, *dryRun)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "The database did not open:", err)
@@ -77,11 +92,25 @@ func runImport(args []string) int {
 		fmt.Fprintln(os.Stderr, "The import failed:", err)
 		return 1
 	}
+	sum.Scope = report
 	sum.Write(os.Stdout)
 	if sum.Failed > 0 {
 		return 1
 	}
 	return 0
+}
+
+// names collects a flag that a person gives more than once.
+type names []string
+
+func (n *names) String() string { return strings.Join(*n, ", ") }
+
+func (n *names) Set(v string) error {
+	if strings.TrimSpace(v) == "" {
+		return errors.New("a project name cannot be empty")
+	}
+	*n = append(*n, v)
+	return nil
 }
 
 // openForImport opens the store. A dry run against a database file that does

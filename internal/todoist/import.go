@@ -66,6 +66,8 @@ type Summary struct {
 	Version          int64
 	Elapsed          time.Duration
 	DryRun           bool
+	// Scope is set when --project limited the import.
+	Scope *ScopeReport
 }
 
 // Import maps a sync payload into the store. A nil store is allowed only with
@@ -742,6 +744,13 @@ func foldDescription(base, repeat string) string {
 func (s Summary) Write(w io.Writer) {
 	if s.DryRun {
 		fmt.Fprintln(w, "Dry run. Nothing was written.")
+	}
+	if s.Scope != nil {
+		fmt.Fprintf(w, "Scope: %s.\n", strings.Join(s.Scope.Named, ", "))
+		if len(s.Scope.Children) > 0 {
+			fmt.Fprintf(w, "Child projects that came with them: %s.\n", strings.Join(s.Scope.Children, ", "))
+		}
+		fmt.Fprintf(w, "Projects left out: %d.\n", s.Scope.LeftOut)
 	}
 	fmt.Fprintf(w, "Projects: %d new, %d already in the database", s.Projects, s.ProjectsPresent)
 	if s.ProjectsArchived > 0 {

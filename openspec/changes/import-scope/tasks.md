@@ -6,9 +6,9 @@
 
 ## 2. Scope
 
-- [ ] 2.1 `--project` limits the payload to the named projects and their child projects
-- [ ] 2.2 A name that matches nothing stops the import before a write, and lists the names
-- [ ] 2.3 The summary names the projects in scope and the projects left out
+- [x] 2.1 `--project` limits the payload to the named projects and their child projects
+- [x] 2.2 A name that matches nothing stops the import before a write, and lists the names
+- [x] 2.3 The summary names the projects in scope and the projects left out
 
 ## 3. Server target
 
