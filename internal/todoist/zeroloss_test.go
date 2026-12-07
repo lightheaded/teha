@@ -282,6 +282,10 @@ func TestZeroLossEveryInputRowArrives(t *testing.T) {
 	if !strings.Contains(bodies[0], "Book the garage") || !strings.Contains(bodies[1], "The bolts are") {
 		t.Errorf("the comments are out of order or lost: %v", bodies)
 	}
+	// Each comment keeps the time it was posted, not the time of the import.
+	if !strings.HasPrefix(talk[0].CreatedAt, "2026-08-20T08:00") || !strings.HasPrefix(talk[1].CreatedAt, "2026-08-21T09:00") {
+		t.Errorf("the comments lost their times: %q, %q", talk[0].CreatedAt, talk[1].CreatedAt)
+	}
 	for _, c := range bodies {
 		if strings.Contains(c, "A comment that was deleted") {
 			t.Error("a deleted comment arrived as a row")
@@ -474,7 +478,7 @@ func TestZeroLossResumesAfterAnInterruption(t *testing.T) {
 	var count int
 	{
 		st := openZeroLossStore(t)
-		known, err := readExisting(st)
+		known, err := DB{Store: st}.Existing()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -491,7 +495,7 @@ func TestZeroLossResumesAfterAnInterruption(t *testing.T) {
 
 	for cut := 0; cut <= count; cut++ {
 		st := openZeroLossStore(t)
-		known, err := readExisting(st)
+		known, err := DB{Store: st}.Existing()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -562,7 +566,7 @@ func TestZeroLossStaysInsideTheDocumentedLimits(t *testing.T) {
 
 	// The write. Every batch holds at most 100 commands and fits in 1 MiB.
 	st := openZeroLossStore(t)
-	known, err := readExisting(st)
+	known, err := DB{Store: st}.Existing()
 	if err != nil {
 		t.Fatal(err)
 	}

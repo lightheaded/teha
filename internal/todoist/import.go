@@ -66,17 +66,28 @@ type Summary struct {
 	Version          int64
 	Elapsed          time.Duration
 	DryRun           bool
+	// Scope is set when --project limited the import.
+	Scope *ScopeReport
 }
 
 // Import maps a sync payload into the store. A nil store is allowed only with
 // Options.DryRun, which is how a dry run works without a database file.
 func Import(st *store.Store, data *Sync, opt Options) (Summary, error) {
+	if st == nil {
+		return ImportTo(nil, data, opt)
+	}
+	return ImportTo(DB{Store: st}, data, opt)
+}
+
+// ImportTo maps a sync payload into a target: a database file or a server
+// that runs. A nil target is allowed only with Options.DryRun.
+func ImportTo(target Target, data *Sync, opt Options) (Summary, error) {
 	start := time.Now()
 	sum := Summary{DryRun: opt.DryRun, Requests: opt.Requests}
 	if data == nil {
 		return sum, fmt.Errorf("no sync payload")
 	}
-	if st == nil && !opt.DryRun {
+	if target == nil && !opt.DryRun {
 		return sum, fmt.Errorf("a real import needs an open store")
 	}
 	batch := opt.Batch
@@ -84,9 +95,12 @@ func Import(st *store.Store, data *Sync, opt Options) (Summary, error) {
 		batch = DefaultBatch
 	}
 
-	known, err := readExisting(st)
-	if err != nil {
-		return sum, err
+	known := NewExisting(store.InboxID, nil, nil, nil, nil)
+	if target != nil {
+		var err error
+		if known, err = target.Existing(); err != nil {
+			return sum, err
+		}
 	}
 
 	cmds, err := buildCommands(data, known, &sum)
@@ -105,7 +119,7 @@ func Import(st *store.Store, data *Sync, opt Options) (Summary, error) {
 			if to > len(cmds) {
 				to = len(cmds)
 			}
-			v, results, err := st.Apply(cmds[from:to])
+			v, results, err := target.Apply(cmds[from:to])
 			if err != nil {
 				return sum, err
 			}
@@ -120,11 +134,9 @@ func Import(st *store.Store, data *Sync, opt Options) (Summary, error) {
 				}
 			}
 		}
-	}
-	if !opt.DryRun {
 		// A run that wrote nothing still reports the version of the database,
 		// so a person sees the same number after every repeat run.
-		v, err := st.Version()
+		v, err := target.Version()
 		if err != nil {
 			return sum, err
 		}
@@ -134,9 +146,13 @@ func Import(st *store.Store, data *Sync, opt Options) (Summary, error) {
 	return sum, nil
 }
 
-// existing holds the rows that the store already has, so a second run reuses
-// the same ids instead of writing a second copy.
-type existing struct {
+// Existing holds the rows that the target already has, so a second run
+// reuses the same ids instead of writing a second copy.
+type Existing struct {
+	// inbox is the inbox of the account that the rows belong to. A database
+	// file of one account has the fixed id. A server gives each account its
+	// own.
+	inbox         string
 	projectByName map[string]string
 	labelByName   map[string]string
 	// sectionByKey is keyed by the project id and the lowered name, because a
@@ -149,60 +165,56 @@ type existing struct {
 	taskRowBySource map[string]store.Task
 }
 
-// sectionKey builds the key of sectionByKey.
-func sectionKey(projectID, name string) string {
-	return projectID + "\x00" + strings.ToLower(strings.TrimSpace(name))
-}
-
-func readExisting(st *store.Store) (*existing, error) {
-	out := &existing{
+// NewExisting builds the lookup from the rows of one account. A project,
+// section or label with a deleted_at is not a row to reuse. A task is kept
+// even when it is deleted, so a task that the person deleted after an import
+// does not come back on the next run.
+func NewExisting(inbox string, projects []store.Project, sections []store.Section,
+	labels []store.Label, tasks []store.Task) *Existing {
+	if inbox == "" {
+		inbox = store.InboxID
+	}
+	out := &Existing{
+		inbox:           inbox,
 		projectByName:   map[string]string{},
 		labelByName:     map[string]string{},
 		sectionByKey:    map[string]string{},
 		taskBySource:    map[string]string{},
 		taskRowBySource: map[string]store.Task{},
 	}
-	if st == nil {
-		return out, nil
-	}
-	projects, err := st.Projects()
-	if err != nil {
-		return nil, err
-	}
 	for _, p := range projects {
-		out.projectByName[strings.ToLower(p.Name)] = p.ID
-	}
-	labels, err := st.Labels()
-	if err != nil {
-		return nil, err
+		if p.DeletedAt == nil {
+			out.projectByName[strings.ToLower(p.Name)] = p.ID
+		}
 	}
 	for _, l := range labels {
-		out.labelByName[strings.ToLower(l.Name)] = l.ID
-	}
-	sections, err := st.Sections()
-	if err != nil {
-		return nil, err
+		if l.DeletedAt == nil {
+			out.labelByName[strings.ToLower(l.Name)] = l.ID
+		}
 	}
 	for _, sec := range sections {
-		out.sectionByKey[sectionKey(sec.ProjectID, sec.Name)] = sec.ID
+		if sec.DeletedAt == nil {
+			out.sectionByKey[sectionKey(sec.ProjectID, sec.Name)] = sec.ID
+		}
 	}
 	// The project, section and label tables carry no source_ref column, so a
 	// name is the only key for them. A task has source_ref, which is the exact
 	// key.
-	delta, err := st.Pull(0)
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range delta.Tasks {
+	for _, t := range tasks {
 		if t.SourceRef != nil && strings.HasPrefix(*t.SourceRef, SourcePrefix) {
 			out.taskBySource[*t.SourceRef] = t.ID
 			out.taskRowBySource[*t.SourceRef] = t
 		}
 	}
-	return out, nil
+	return out
 }
 
-func buildCommands(data *Sync, known *existing, sum *Summary) ([]store.Command, error) {
+// sectionKey builds the key of sectionByKey.
+func sectionKey(projectID, name string) string {
+	return projectID + "\x00" + strings.ToLower(strings.TrimSpace(name))
+}
+
+func buildCommands(data *Sync, known *Existing, sum *Summary) ([]store.Command, error) {
 	var cmds []store.Command
 
 	projectID, projectCmds := mapProjects(data, known, sum)
@@ -238,7 +250,7 @@ func buildCommands(data *Sync, known *existing, sum *Summary) ([]store.Command, 
 // mapProjects returns the Todoist id to local id map and the add commands. The
 // order is parents before children, so a parent_id always points at a row that
 // exists.
-func mapProjects(data *Sync, known *existing, sum *Summary) (map[string]string, []store.Command) {
+func mapProjects(data *Sync, known *Existing, sum *Summary) (map[string]string, []store.Command) {
 	local := map[string]string{}
 	live := make([]Project, 0, len(data.Projects))
 	for _, p := range data.Projects {
@@ -257,7 +269,7 @@ func mapProjects(data *Sync, known *existing, sum *Summary) (map[string]string, 
 	// The inbox is fixed in our store, so the Todoist inbox maps onto it.
 	for _, p := range live {
 		if p.IsInbox() {
-			local[p.ID.String()] = store.InboxID
+			local[p.ID.String()] = known.inbox
 		}
 	}
 
@@ -329,7 +341,7 @@ func hasProject(list []Project, id ID) bool {
 	return false
 }
 
-func mapLabels(data *Sync, known *existing, sum *Summary) []store.Command {
+func mapLabels(data *Sync, known *Existing, sum *Summary) []store.Command {
 	var cmds []store.Command
 	list := append([]Label{}, data.Labels...)
 	sort.SliceStable(list, func(i, j int) bool { return list[i].ItemOrder < list[j].ItemOrder })
@@ -365,7 +377,7 @@ func mapLabels(data *Sync, known *existing, sum *Summary) []store.Command {
 // survives the import. A section whose project did not arrive, because the
 // project is archived, is skipped and counted: its tasks reach the inbox with
 // no section, which is what the task loop already does with them.
-func mapSections(data *Sync, known *existing, sum *Summary, projectOf map[string]string) (map[string]string, []store.Command) {
+func mapSections(data *Sync, known *Existing, sum *Summary, projectOf map[string]string) (map[string]string, []store.Command) {
 	local := map[string]string{}
 	live := make([]Section, 0, len(data.Sections))
 	for _, sec := range data.Sections {
@@ -415,7 +427,7 @@ func mapSections(data *Sync, known *existing, sum *Summary, projectOf map[string
 	return local, cmds
 }
 
-func mapTasks(data *Sync, known *existing, sum *Summary, projectOf, sectionOf map[string]string) ([]store.Command, error) {
+func mapTasks(data *Sync, known *Existing, sum *Summary, projectOf, sectionOf map[string]string) ([]store.Command, error) {
 	comments := map[string][]Note{}
 	for _, n := range data.Notes {
 		if bool(n.IsDeleted) {
@@ -512,7 +524,7 @@ func mapTasks(data *Sync, known *existing, sum *Summary, projectOf, sectionOf ma
 			Labels:    it.Labels,
 		}
 
-		project := store.InboxID
+		project := known.inbox
 		if mapped, ok := projectOf[it.ProjectID.String()]; ok {
 			project = mapped
 		} else if it.ProjectID != "" {
@@ -569,7 +581,7 @@ func mapTasks(data *Sync, known *existing, sum *Summary, projectOf, sectionOf ma
 		// The pair has to agree: a section_id is only set when the task landed
 		// in the project that owns the section.
 		if it.SectionID != "" {
-			if local, ok := sectionOf[it.SectionID.String()]; ok && project != store.InboxID {
+			if local, ok := sectionOf[it.SectionID.String()]; ok && project != known.inbox {
 				args.SectionID = strptr(local)
 			}
 		}
@@ -742,6 +754,13 @@ func foldDescription(base, repeat string) string {
 func (s Summary) Write(w io.Writer) {
 	if s.DryRun {
 		fmt.Fprintln(w, "Dry run. Nothing was written.")
+	}
+	if s.Scope != nil {
+		fmt.Fprintf(w, "Scope: %s.\n", strings.Join(s.Scope.Named, ", "))
+		if len(s.Scope.Children) > 0 {
+			fmt.Fprintf(w, "Child projects that came with them: %s.\n", strings.Join(s.Scope.Children, ", "))
+		}
+		fmt.Fprintf(w, "Projects left out: %d.\n", s.Scope.LeftOut)
 	}
 	fmt.Fprintf(w, "Projects: %d new, %d already in the database", s.Projects, s.ProjectsPresent)
 	if s.ProjectsArchived > 0 {
